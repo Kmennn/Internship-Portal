@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import prisma from './prisma';
 
 interface AuditLogInput {
@@ -6,7 +7,7 @@ interface AuditLogInput {
   action: string;
   entityType: string;
   entityId?: string;
-  metadata?: Record<string, unknown>;
+  metadata?: Prisma.InputJsonValue;
   ip?: string;
   userAgent?: string;
 }
@@ -20,7 +21,7 @@ export async function createAuditLog(input: AuditLogInput): Promise<void> {
         action: input.action,
         entityType: input.entityType,
         entityId: input.entityId || null,
-        metadata: input.metadata || null,
+        metadata: input.metadata ?? undefined,
         ip: input.ip || null,
         userAgent: input.userAgent || null,
       },

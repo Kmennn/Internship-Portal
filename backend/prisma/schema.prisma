@@ -283,3 +283,17 @@ model PasswordResetToken {
 
   @@map("password_reset_tokens")
 }
+
+// ─── Support Message ─────────────────────────────────────
+model SupportMessage {
+  id        String    @id @default(uuid())
+  senderType String
+  senderId   String
+  message   String
+  read      Boolean   @default(false)
+  reply     String?
+  createdAt DateTime  @default(now())
+  repliedAt DateTime?
+
+  @@map("support_messages")
+}

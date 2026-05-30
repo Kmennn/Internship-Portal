@@ -25,18 +25,22 @@ const navItems = [
 ];
 
 export default function MentorLayout({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading, accountType, user, logout } = useAuth();
+  const { isAuthenticated, isLoading, accountType, user, logout, mustChangePassword } = useAuth();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (!isLoading && (!isAuthenticated || accountType !== 'MENTOR')) {
-      router.push('/login');
+    if (!isLoading) {
+      if (!isAuthenticated || accountType !== 'MENTOR') {
+        router.push('/login');
+      } else if (mustChangePassword) {
+        router.push('/change-password');
+      }
     }
-  }, [isAuthenticated, isLoading, accountType, router]);
+  }, [isAuthenticated, isLoading, accountType, mustChangePassword, router]);
 
-  if (isLoading || !isAuthenticated || accountType !== 'MENTOR') {
+  if (isLoading || !isAuthenticated || accountType !== 'MENTOR' || mustChangePassword) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" />

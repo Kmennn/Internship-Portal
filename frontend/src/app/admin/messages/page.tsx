@@ -91,7 +91,7 @@ export default function AdminMessagesPage() {
                       </p>
                     </div>
 
-                    {replyingTo?.id === msg.senderId && (
+                    {replyingTo && replyingTo.id === msg.senderId && (
                       <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800 animate-fade-in">
                         <p className="text-xs text-gray-500 mb-2">Replying to {replyingTo.name}...</p>
                         <textarea className="w-full text-sm p-2 border border-gray-200 dark:border-gray-700 rounded-md bg-transparent mb-2 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500" rows={3} value={replyMessage} onChange={e => setReplyMessage(e.target.value)} placeholder="Type your reply here..." />

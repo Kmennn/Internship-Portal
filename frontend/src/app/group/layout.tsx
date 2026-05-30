@@ -16,16 +16,22 @@ const navItems = [
 ];
 
 export default function GroupLayout({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading, accountType, user, logout } = useAuth();
+  const { isAuthenticated, isLoading, accountType, user, logout, mustChangePassword } = useAuth();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
-    if (!isLoading && (!isAuthenticated || accountType !== 'GROUP')) router.push('/login');
-  }, [isAuthenticated, isLoading, accountType, router]);
+    if (!isLoading) {
+      if (!isAuthenticated || accountType !== 'GROUP') {
+        router.push('/login');
+      } else if (mustChangePassword) {
+        router.push('/change-password');
+      }
+    }
+  }, [isAuthenticated, isLoading, accountType, mustChangePassword, router]);
 
-  if (isLoading || !isAuthenticated || accountType !== 'GROUP') {
+  if (isLoading || !isAuthenticated || accountType !== 'GROUP' || mustChangePassword) {
     return <div className="min-h-screen flex items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" /></div>;
   }
 

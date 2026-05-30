@@ -169,9 +169,12 @@ router.post('/notifications/:id/read', async (req: AuthRequest, res: Response) =
 router.post('/help', validateBody(z.object({ message: z.string().min(5) })), async (req: AuthRequest, res: Response) => {
   try {
     const { message } = req.body;
-    await createAuditLog({
-      actorType: 'MENTOR', actorId: req.user!.sub, action: 'ADMIN_HELP_REQUESTED',
-      entityType: 'MENTOR', entityId: req.user!.sub, metadata: { message }
+    await prisma.supportMessage.create({
+      data: {
+        senderType: 'MENTOR',
+        senderId: req.user!.sub,
+        message,
+      },
     });
     res.json({ success: true, message: 'Message sent to admin' });
   } catch (error) {

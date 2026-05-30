@@ -7,6 +7,7 @@ import { validateBody } from '../../middleware/validate';
 import multer from 'multer';
 import { parse } from 'csv-parse/sync';
 import fs from 'fs';
+import path from 'path';
 import {
   createMentorSchema, updateMentorSchema,
   createBatchSchema, updateBatchSchema,
@@ -19,7 +20,17 @@ import { z } from 'zod';
 const router = Router();
 router.use(authenticate, authorize('ADMIN'));
 
-const upload = multer({ dest: 'uploads/temp/' });
+const upload = multer({
+  dest: 'uploads/temp/',
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (ext !== '.csv') {
+      return cb(new Error('Only CSV files are allowed'));
+    }
+    cb(null, true);
+  }
+});
 
 // ═══════════════════════════════════════════════════════
 //  DASHBOARD
@@ -159,7 +170,7 @@ router.post('/mentors/import', upload.single('file'), async (req: AuthRequest, r
     if (!req.file) { res.status(400).json({ success: false, error: 'No file uploaded' }); return; }
     
     const fileContent = fs.readFileSync(req.file.path, 'utf8');
-    const records = parse(fileContent, { columns: true, skip_empty_lines: true });
+    const records = parse(fileContent, { columns: true, skip_empty_lines: true }) as Record<string, string>[];
     
     let createdCount = 0;
     const errors = [];
@@ -363,7 +374,7 @@ router.post('/groups/import', upload.single('file'), async (req: AuthRequest, re
     }
 
     const fileContent = fs.readFileSync(req.file.path, 'utf8');
-    const records = parse(fileContent, { columns: true, skip_empty_lines: true });
+    const records = parse(fileContent, { columns: true, skip_empty_lines: true }) as Record<string, string>[];
     
     let createdCount = 0;
     const errors = [];
@@ -557,8 +568,8 @@ router.put('/groups/:id/members', async (req: AuthRequest, res: Response) => {
     // Delete existing members and recreate
     await prisma.groupMember.deleteMany({ where: { groupId: req.params.id } });
     await prisma.groupMember.createMany({
-      data: members.map((m: { name: string; rollNumber: string; email: string; phone?: string }, i: number) => ({
-        groupId: req.params.id, name: m.name, rollNumber: m.rollNumber, email: m.email, phone: m.phone || null, orderIndex: i,
+      data: members.map((m: { name: string; email: string; phone?: string }, i: number) => ({
+        groupId: req.params.id, name: m.name, email: m.email, phone: m.phone || null, orderIndex: i,
       })),
     });
 
@@ -662,14 +673,13 @@ router.get('/sessions', async (req: AuthRequest, res: Response) => {
 
 router.get('/messages', async (req: AuthRequest, res: Response) => {
   try {
-    const logs = await prisma.auditLog.findMany({
-      where: { action: 'ADMIN_HELP_REQUESTED' },
+    const supportMessages = await prisma.supportMessage.findMany({
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
     
-    const mentorIds = [...new Set(logs.filter(l => l.actorType === 'MENTOR').map(l => l.actorId))];
-    const groupIds = [...new Set(logs.filter(l => l.actorType === 'GROUP').map(l => l.actorId))];
+    const mentorIds = [...new Set(supportMessages.filter(m => m.senderType === 'MENTOR').map(m => m.senderId))];
+    const groupIds = [...new Set(supportMessages.filter(m => m.senderType === 'GROUP').map(m => m.senderId))];
     
     const mentors = await prisma.mentor.findMany({ where: { id: { in: mentorIds } }, select: { id: true, name: true, email: true, mentorCode: true } });
     const groups = await prisma.group.findMany({ where: { id: { in: groupIds } }, select: { id: true, groupCode: true, projectTitle: true } });
@@ -677,13 +687,16 @@ router.get('/messages', async (req: AuthRequest, res: Response) => {
     const mentorMap: Record<string, any> = mentors.reduce((acc, m) => ({ ...acc, [m.id]: m }), {});
     const groupMap: Record<string, any> = groups.reduce((acc, g) => ({ ...acc, [g.id]: g }), {});
     
-    const messages = logs.map(l => ({
-      id: l.id,
-      message: (l.metadata as any)?.message || '',
-      createdAt: l.createdAt,
-      senderType: l.actorType,
-      senderId: l.actorId,
-      senderData: l.actorType === 'MENTOR' ? mentorMap[l.actorId] || null : groupMap[l.actorId] || null
+    const messages = supportMessages.map(m => ({
+      id: m.id,
+      message: m.message,
+      createdAt: m.createdAt,
+      senderType: m.senderType,
+      senderId: m.senderId,
+      senderData: m.senderType === 'MENTOR' ? mentorMap[m.senderId] || null : groupMap[m.senderId] || null,
+      read: m.read,
+      reply: m.reply,
+      repliedAt: m.repliedAt
     }));
     
     res.json({ success: true, data: messages });
@@ -696,6 +709,30 @@ router.get('/messages', async (req: AuthRequest, res: Response) => {
 router.post('/messages/reply', validateBody(z.object({ recipientType: z.enum(['MENTOR', 'GROUP']), recipientId: z.string(), message: z.string() })), async (req: AuthRequest, res: Response) => {
   try {
     const { recipientType, recipientId, message } = req.body;
+    
+    // Find the latest unreplied message from this recipient to record the reply
+    const latestMessage = await prisma.supportMessage.findFirst({
+      where: {
+        senderId: recipientId,
+        senderType: recipientType,
+        reply: null
+      },
+      orderBy: {
+        createdAt: 'desc'
+      }
+    });
+
+    if (latestMessage) {
+      await prisma.supportMessage.update({
+        where: { id: latestMessage.id },
+        data: {
+          reply: message,
+          repliedAt: new Date(),
+          read: true
+        }
+      });
+    }
+
     await prisma.notification.create({
       data: {
         recipientType, recipientId,

@@ -187,6 +187,20 @@ router.post('/login', validateBody(loginSchema), async (req: AuthRequest, res: R
  */
 router.post('/refresh', async (req: AuthRequest, res: Response) => {
   try {
+    if (!config.isDev) {
+      const origin = req.headers.origin;
+      const referer = req.headers.referer;
+      const allowedOrigin = config.cors.frontendUrl;
+
+      const hasValidOrigin = origin === allowedOrigin;
+      const hasValidReferer = referer && (referer === allowedOrigin || referer.startsWith(allowedOrigin + '/'));
+
+      if (!hasValidOrigin && !hasValidReferer) {
+        res.status(403).json({ success: false, error: 'Forbidden: Origin mismatch' });
+        return;
+      }
+    }
+
     const token = req.cookies?.refreshToken;
     if (!token) {
       res.status(401).json({ success: false, error: 'No refresh token' });
@@ -226,68 +240,27 @@ router.post('/logout', authenticate, async (req: AuthRequest, res: Response) => 
 });
 
 /**
- * POST /api/auth/change-password
- * Change password for the authenticated user.
- */
-router.post('/change-password', authenticate, validateBody(changePasswordSchema), async (req: AuthRequest, res: Response) => {
-  try {
-    const { currentPassword, newPassword } = req.body;
-    const { sub, accountType } = req.user!;
-
-    let passwordHash: string | null = null;
-
-    if (accountType === 'ADMIN') {
-      const admin = await prisma.admin.findUnique({ where: { id: sub } });
-      if (!admin || !(await comparePassword(currentPassword, admin.passwordHash))) {
-        res.status(400).json({ success: false, error: 'Current password is incorrect' });
-        return;
-      }
-      passwordHash = await hashPassword(newPassword);
-      await prisma.admin.update({ where: { id: sub }, data: { passwordHash } });
-    } else if (accountType === 'MENTOR') {
-      const mentor = await prisma.mentor.findUnique({ where: { id: sub } });
-      if (!mentor || !(await comparePassword(currentPassword, mentor.passwordHash))) {
-        res.status(400).json({ success: false, error: 'Current password is incorrect' });
-        return;
-      }
-      passwordHash = await hashPassword(newPassword);
-      await prisma.mentor.update({
-        where: { id: sub },
-        data: { passwordHash, mustChangePassword: false },
-      });
-    } else if (accountType === 'GROUP') {
-      const group = await prisma.group.findUnique({ where: { id: sub } });
-      if (!group || !(await comparePassword(currentPassword, group.passwordHash))) {
-        res.status(400).json({ success: false, error: 'Current password is incorrect' });
-        return;
-      }
-      passwordHash = await hashPassword(newPassword);
-      await prisma.group.update({
-        where: { id: sub },
-        data: { passwordHash, mustChangePassword: false },
-      });
-    }
-
-    await createAuditLog({
-      actorType: accountType, actorId: sub, action: 'PASSWORD_CHANGED',
-      entityType: accountType, entityId: sub,
-      ip: req.ip || undefined, userAgent: req.headers['user-agent'] || undefined,
-    });
-
-    res.json({ success: true, message: 'Password changed successfully' });
-  } catch (error) {
-    console.error('Change password error:', error);
-    res.status(500).json({ success: false, error: 'Failed to change password' });
-  }
-});
-
-/**
  * POST /api/auth/forgot-password
  * Sends a password reset link via email.
  */
 router.post('/forgot-password', validateBody(forgotPasswordSchema), async (req: AuthRequest, res: Response) => {
   try {
     const { email } = req.body;
+
+    // Check admin
+    const admin = await prisma.admin.findUnique({ where: { email } });
+    if (admin) {
+      const token = uuid();
+      await prisma.passwordResetToken.create({
+        data: {
+          accountType: 'ADMIN',
+          accountId: admin.id,
+          token,
+          expiresAt: new Date(Date.now() + config.passwordReset.expiresIn),
+        },
+      });
+      // TODO: Send email with reset link
+    }
 
     // Check mentor
     const mentor = await prisma.mentor.findUnique({ where: { email } });
@@ -348,7 +321,12 @@ router.post('/reset-password', validateBody(resetPasswordSchema), async (req: Au
 
     const passwordHash = await hashPassword(newPassword);
 
-    if (resetToken.accountType === 'MENTOR') {
+    if (resetToken.accountType === 'ADMIN') {
+      await prisma.admin.update({
+        where: { id: resetToken.accountId },
+        data: { passwordHash },
+      });
+    } else if (resetToken.accountType === 'MENTOR') {
       await prisma.mentor.update({
         where: { id: resetToken.accountId },
         data: { passwordHash, mustChangePassword: false },

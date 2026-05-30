@@ -1,13 +1,9 @@
 import { Router, Response } from 'express';
-import multer from 'multer';
-import path from 'path';
 import prisma from '../../lib/prisma';
 import { createAuditLog } from '../../lib/audit';
 import { authenticate, authorize, AuthRequest } from '../../middleware/auth';
 import { validateBody } from '../../middleware/validate';
-import { config } from '../../config';
 import { z } from 'zod';
-import fs from 'fs';
 
 const router = Router();
 router.use(authenticate, authorize('GROUP'));
@@ -167,7 +163,6 @@ router.post('/reports/draft', validateBody(saveDraftSchema), async (req: AuthReq
 // Submit report
 router.post('/reports/submit', validateBody(submitReportSchema), async (req: AuthRequest, res: Response) => {
   try {
-    console.log('Submitting report for group: ', req.user!.sub);
     const groupId = req.user!.sub;
     const { weekNumber, content, memberContributions, driveLink } = req.body;
     const ip = req.ip || req.socket.remoteAddress || null;
@@ -259,9 +254,12 @@ router.get('/announcements', async (req: AuthRequest, res: Response) => {
 router.post('/help', validateBody(z.object({ message: z.string().min(5) })), async (req: AuthRequest, res: Response) => {
   try {
     const { message } = req.body;
-    await createAuditLog({
-      actorType: 'GROUP', actorId: req.user!.sub, action: 'ADMIN_HELP_REQUESTED',
-      entityType: 'GROUP', entityId: req.user!.sub, metadata: { message }
+    await prisma.supportMessage.create({
+      data: {
+        senderType: 'GROUP',
+        senderId: req.user!.sub,
+        message,
+      },
     });
     res.json({ success: true, message: 'Message sent to admin' });
   } catch (error) {

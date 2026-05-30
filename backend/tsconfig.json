@@ -16,11 +16,10 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "paths": {
-      "@/*": ["./src/*"],
-      "@types/*": ["../types/src/*"]
+      "@/*": ["./src/*"]
     },
     "baseUrl": "."
   },
-  "include": ["src/**/*", "../types/src/**/*"],
+  "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "prisma", "**/*.test.ts"]
 }

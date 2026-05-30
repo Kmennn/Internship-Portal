@@ -1,0 +1,68 @@
+'use client';
+
+import { useAuth } from '@/context/auth-context';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { LayoutDashboard, FileText, FilePlus, User, Bell, LogOut, GraduationCap, Menu, ChevronLeft } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+
+const navItems = [
+  { label: 'Dashboard', href: '/group', icon: LayoutDashboard },
+  { label: 'Submit Report', href: '/group/submit', icon: FilePlus },
+  { label: 'Past Reports', href: '/group/reports', icon: FileText },
+  { label: 'Profile', href: '/group/profile', icon: User },
+  { label: 'Notifications', href: '/group/notifications', icon: Bell },
+];
+
+export default function GroupLayout({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isLoading, accountType, user, logout } = useAuth();
+  const router = useRouter();
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading && (!isAuthenticated || accountType !== 'GROUP')) router.push('/login');
+  }, [isAuthenticated, isLoading, accountType, router]);
+
+  if (isLoading || !isAuthenticated || accountType !== 'GROUP') {
+    return <div className="min-h-screen flex items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" /></div>;
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
+      {mobileOpen && <div className="fixed inset-0 z-40 bg-black/30 lg:hidden" onClick={() => setMobileOpen(false)} />}
+      <aside className={`fixed top-0 left-0 z-50 h-full bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 transition-all duration-300 ${sidebarOpen ? 'w-64' : 'w-[72px]'} ${mobileOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}>
+        <div className="flex items-center gap-3 h-16 px-4 border-b border-gray-200 dark:border-gray-800">
+          <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-indigo-600 shrink-0"><GraduationCap className="w-5 h-5 text-white" /></div>
+          {sidebarOpen && <div><p className="text-sm font-semibold text-gray-900 dark:text-gray-100">Internship Portal</p><p className="text-[10px] text-gray-400 uppercase tracking-wider">Group</p></div>}
+        </div>
+        <nav className="p-3 space-y-1 mt-2">
+          {navItems.map((item) => (
+            <Link key={item.href} href={item.href} className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100 transition-colors">
+              <item.icon className="h-4.5 w-4.5 shrink-0" />{sidebarOpen && <span>{item.label}</span>}
+            </Link>
+          ))}
+        </nav>
+        <div className="absolute bottom-4 left-0 right-0 px-3 hidden lg:block">
+          <button onClick={() => setSidebarOpen(!sidebarOpen)} className="flex items-center gap-2 w-full px-3 py-2 rounded-lg text-sm text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+            <ChevronLeft className={`h-4 w-4 transition-transform ${!sidebarOpen ? 'rotate-180' : ''}`} />{sidebarOpen && <span>Collapse</span>}
+          </button>
+        </div>
+      </aside>
+      <div className={`transition-all duration-300 ${sidebarOpen ? 'lg:pl-64' : 'lg:pl-[72px]'}`}>
+        <header className="sticky top-0 z-30 flex items-center justify-between h-16 px-4 md:px-6 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-800">
+          <div className="flex items-center gap-3">
+            <button onClick={() => setMobileOpen(true)} className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 lg:hidden"><Menu className="h-5 w-5" /></button>
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Group Panel</h2>
+          </div>
+          <div className="flex items-center gap-3">
+            <p className="text-sm font-medium text-gray-900 dark:text-gray-100 hidden sm:block">{user?.name}</p>
+            <Button variant="ghost" size="sm" onClick={logout}><LogOut className="h-4 w-4" /></Button>
+          </div>
+        </header>
+        <main className="p-4 md:p-6 max-w-7xl mx-auto">{children}</main>
+      </div>
+    </div>
+  );
+}

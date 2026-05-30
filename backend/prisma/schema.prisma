@@ -1,0 +1,285 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Admin ───────────────────────────────────────────────
+model Admin {
+  id           String    @id @default(uuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  createdAt    DateTime  @default(now())
+  lastLoginAt  DateTime?
+
+  announcements Announcement[]
+
+  @@map("admins")
+}
+
+// ─── Mentor ──────────────────────────────────────────────
+model Mentor {
+  id                 String       @id @default(uuid())
+  mentorCode         String?      @unique
+  name               String
+  email              String       @unique
+  phone              String?
+  domain             String?
+  passwordHash       String
+  expertiseTags      String[]     @default([])
+  maxGroups          Int          @default(5)
+  status             MentorStatus @default(ACTIVE)
+  mustChangePassword Boolean      @default(true)
+  createdAt          DateTime     @default(now())
+  lastLoginAt        DateTime?
+
+  groups  Group[]
+  reviews Review[]
+
+  @@map("mentors")
+}
+
+enum MentorStatus {
+  ACTIVE
+  DISABLED
+}
+
+// ─── Batch ───────────────────────────────────────────────
+model Batch {
+  id         String      @id @default(uuid())
+  name       String
+  startDate  DateTime
+  endDate    DateTime
+  totalWeeks Int
+  status     BatchStatus @default(UPCOMING)
+  config     Json        @default("{}")
+  createdAt  DateTime    @default(now())
+
+  groups        Group[]
+  announcements Announcement[]
+
+  @@map("batches")
+}
+
+enum BatchStatus {
+  UPCOMING
+  ACTIVE
+  COMPLETED
+}
+
+// ─── Group ───────────────────────────────────────────────
+model Group {
+  id                 String      @id @default(uuid())
+  batchId            String
+  groupCode          String      @unique
+  username           String      @unique
+  passwordHash       String
+  projectTitle       String
+  projectDescription String?
+  domain             String?
+  problemStatement   String?
+  mentorId           String?
+  status             GroupStatus  @default(ACTIVE)
+  mustChangePassword Boolean     @default(true)
+  createdAt          DateTime    @default(now())
+  lastLoginAt        DateTime?
+
+  batch   Batch   @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  mentor  Mentor? @relation(fields: [mentorId], references: [id], onDelete: SetNull)
+  members GroupMember[]
+  reports Report[]
+
+  @@map("groups")
+}
+
+enum GroupStatus {
+  ACTIVE
+  DISABLED
+}
+
+// ─── Group Member ────────────────────────────────────────
+model GroupMember {
+  id         String @id @default(uuid())
+  groupId    String
+  name       String
+  email      String
+  phone      String?
+  orderIndex Int    @default(0)
+
+  group         Group              @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  contributions MemberContribution[]
+
+  @@map("group_members")
+}
+
+// ─── Report ──────────────────────────────────────────────
+model Report {
+  id              String       @id @default(uuid())
+  groupId         String
+  weekNumber      Int
+  content         Json         @default("{}")
+  driveLink       String?
+  status          ReportStatus @default(DRAFT)
+  submittedAt     DateTime?
+  submittedFromIp String?
+
+  group               Group                @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  memberContributions MemberContribution[]
+  review             Review?
+
+  @@unique([groupId, weekNumber])
+  @@map("reports")
+}
+
+enum ReportStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REVISION_REQUESTED
+}
+
+
+
+// ─── Member Contribution ─────────────────────────────────
+model MemberContribution {
+  id                 String  @id @default(uuid())
+  reportId           String
+  memberId           String
+  description        String
+  hoursSpent         Float
+  individualRating   Int?
+  individualFeedback String?
+
+  report Report      @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  member GroupMember  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@map("member_contributions")
+}
+
+// ─── Review ──────────────────────────────────────────────
+model Review {
+  id             String         @id @default(uuid())
+  reportId       String         @unique
+  mentorId       String?
+  overallRating  Int
+  feedback       String
+  decision       ReviewDecision
+  inlineComments Json           @default("[]")
+  reviewedAt     DateTime       @default(now())
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  mentor Mentor? @relation(fields: [mentorId], references: [id], onDelete: Cascade)
+
+  @@map("reviews")
+}
+
+enum ReviewDecision {
+  APPROVED
+  REVISION_REQUESTED
+}
+
+// ─── Announcement ────────────────────────────────────────
+model Announcement {
+  id        String               @id @default(uuid())
+  authorId  String
+  title     String
+  body      String
+  audience  AnnouncementAudience
+  batchId   String?
+  createdAt DateTime             @default(now())
+
+  author Admin  @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  batch  Batch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@map("announcements")
+}
+
+enum AnnouncementAudience {
+  ALL
+  MENTORS
+  GROUPS
+  BATCH
+}
+
+// ─── Notification ────────────────────────────────────────
+model Notification {
+  id            String           @id @default(uuid())
+  recipientType RecipientType
+  recipientId   String
+  type          NotificationType
+  title         String
+  body          String
+  link          String?
+  read          Boolean          @default(false)
+  createdAt     DateTime         @default(now())
+
+  @@index([recipientType, recipientId])
+  @@map("notifications")
+}
+
+enum RecipientType {
+  MENTOR
+  GROUP
+}
+
+enum NotificationType {
+  ACCOUNT_CREATED
+  PASSWORD_RESET
+  REPORT_SUBMITTED
+  REVIEW_COMPLETED
+  REVISION_REQUESTED
+  DEADLINE_REMINDER
+  ANNOUNCEMENT
+  MENTOR_ASSIGNED
+  ADMIN_MESSAGE
+}
+
+// ─── Audit Log ───────────────────────────────────────────
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorType  String
+  actorId    String
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([actorType, actorId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ─── Session ─────────────────────────────────────────────
+model Session {
+  id           String   @id @default(uuid())
+  accountType  String
+  accountId    String
+  ip           String?
+  userAgent    String?
+  startedAt    DateTime @default(now())
+  lastActiveAt DateTime @default(now())
+
+  @@index([accountType, accountId])
+  @@map("sessions")
+}
+
+// ─── Password Reset Token ────────────────────────────────
+model PasswordResetToken {
+  id          String   @id @default(uuid())
+  accountType String
+  accountId   String
+  token       String   @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime @default(now())
+
+  @@map("password_reset_tokens")
+}

@@ -1,0 +1,10 @@
+{
+  "openai": {
+    "base_url": "https://integrate.api.nvidia.com/v1",
+    "default_model": "google/gemma-4-31b-it",
+    "env_key": "OPENAI_API_KEY",
+    "temperature": 1.0,
+    "max_tokens": 16384,
+    "pricing": {"input": 0.0, "output": 0.0}
+  }
+}
